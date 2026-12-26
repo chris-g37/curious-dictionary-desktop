@@ -16,13 +16,13 @@ const respond = (body, status = 200) => async () => ({
   text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
 });
 
-function setup({ packDir = PACK_DIR, key = "k", mode = "offline-first", fetchFn, calls } = {}) {
+function setup({ packDir = PACK_DIR, key = "k", mode = "offline-first", fetchFn, calls, isOnline } = {}) {
   const data = {};
   const store = { get: (k) => data[k], set: (k, v) => (data[k] = v) };
   let n = 0;
   const counted = async (...a) => (n++, (fetchFn || respond(mwEntry))(...a));
   const pack = createPack(() => packDir);
-  const r = createResolver({ pack, store, getApiKey: () => key, getSourceMode: () => mode, fetchFn: counted });
+  const r = createResolver({ pack, store, getApiKey: () => key, getSourceMode: () => mode, fetchFn: counted, isOnline });
   return { r, store, pack, mwCalls: () => n };
 }
 
@@ -113,6 +113,33 @@ test("online-first: 429 -> 2E notice and counter pinned at the limit", async () 
   const before = s.mwCalls();
   await s.r.resolve("petrichor");
   assert.strictEqual(s.mwCalls(), before);
+});
+
+const netError = (code) => async () => {
+  throw Object.assign(new TypeError("fetch failed"), { cause: { code } });
+};
+
+test("offline, no pack: says so, offers retry, costs no quota", async () => {
+  const s = setup({ packDir: EMPTY_DIR, fetchFn: netError("ENOTFOUND") });
+  const res = await s.r.resolve("petrichor");
+  assert(!res.ok && res.problem.reason === "offline" && res.problem.title === "You're offline");
+  assert(res.problem.actions.includes("retry") && /offline pack/.test(res.problem.message));
+  assert.strictEqual(s.r.mwCallsToday(), 0);
+});
+
+test("offline, pack miss: explains both and keeps near matches", async () => {
+  const res = await setup({ isOnline: () => false, fetchFn: netError("") }).r.resolve("epathy");
+  assert(!res.found && /isn't in your offline pack/.test(res.notice.text) && /you're offline/.test(res.notice.text));
+  assert.strictEqual(res.suggestions[0].word, "apathy");
+  assert.deepStrictEqual(res.notice.actions, ["retry"]);
+});
+
+test("failure reasons are told apart", async () => {
+  const reason = async (fetchFn) => (await setup({ packDir: EMPTY_DIR, fetchFn }).r.resolve("x")).problem.reason;
+  assert.strictEqual(await reason(netError("ECONNREFUSED")), "blocked");
+  assert.strictEqual(await reason(async () => { throw new DOMException("t", "TimeoutError"); }), "slow");
+  assert.strictEqual(await reason(respond("", 500)), "service");
+  assert.strictEqual(await reason(respond("Invalid API key. Not subscribed for this reference.")), "bad-key");
 });
 
 test("limit + no pack -> 2F", async () => {

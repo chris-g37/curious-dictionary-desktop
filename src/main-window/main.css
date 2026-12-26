@@ -754,6 +754,24 @@ kbd {
   color: var(--mid);
 }
 
+.state-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.notice-link {
+  border: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .near {
   max-width: 420px;
   margin: 12px -12px 0;

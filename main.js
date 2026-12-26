@@ -15,6 +15,7 @@ const {
   dialog,
   clipboard,
   ClipboardItem,
+  net,
 } = require("electron");
 const path = require("path");
 const { execFile } = require("child_process");
@@ -83,6 +84,7 @@ const resolver = createResolver({
   store,
   getApiKey,
   getSourceMode: () => (store.get("sourceMode") === "online-first" ? "online-first" : "offline-first"),
+  isOnline: () => net.isOnline(),
 });
 
 // Downloads, verifies and installs packs; reports progress to the main window.
@@ -573,7 +575,16 @@ app.whenReady().then(() => {
 
   ipcMain.handle("lookup-word", async (event, word) => {
     if (typeof word !== "string" || !word.trim() || word.length > 100) {
-      return { ok: false, error: "That doesn't look like a word." };
+      return {
+        ok: false,
+        error: "That doesn't look like a word.",
+        problem: {
+          reason: "input",
+          title: "That doesn't look like a word",
+          message: "Type a single word or a short phrase, up to 100 characters.",
+          actions: [],
+        },
+      };
     }
     const result = await resolver.resolve(word.trim());
     if (result.ok && result.found) {

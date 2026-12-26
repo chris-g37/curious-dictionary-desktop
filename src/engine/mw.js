@@ -1,7 +1,10 @@
 // Merriam-Webster Collegiate lookup, normalized to the shared entry shape.
 // Nothing returned here is ever written to disk (licensing): the caller only
 // keeps the headword in the recent-history list.
+const { networkReason } = require("./problems");
+
 const SOURCE_LABEL = "Merriam-Webster";
+const TIMEOUT_MS = 10000;
 
 function normalize(word, data) {
   const parts = data
@@ -24,30 +27,30 @@ function normalize(word, data) {
 
 // Resolves to one of:
 //   { kind: "found", entry } | { kind: "notfound", suggestions }
-//   { kind: "limit" } | { kind: "error", message }
-async function lookupMw(word, apiKey, fetchFn = fetch) {
+//   { kind: "limit" } | { kind: "error", reason }   (reasons: problems.js)
+async function lookupMw(word, apiKey, fetchFn = fetch, isOnline) {
   const url = `https://www.dictionaryapi.com/api/v3/references/collegiate/json/${encodeURIComponent(
     word
-  )}?key=${apiKey}`;
+  )}?key=${encodeURIComponent(apiKey)}`;
 
   let response;
   try {
-    response = await fetchFn(url);
+    response = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
-    return { kind: "error", message: "Network error — check your connection." };
+    return { kind: "error", reason: networkReason(err, isOnline) };
   }
 
   // MW's exact over-quota response is not documented; treat 429 as the limit.
   if (response.status === 429) return { kind: "limit" };
   if (!response.ok) {
-    return { kind: "error", message: "The dictionary service returned an error." };
+    return { kind: "error", reason: "service" };
   }
 
   let text;
   try {
     text = await response.text();
   } catch (err) {
-    return { kind: "error", message: "Network error — check your connection." };
+    return { kind: "error", reason: networkReason(err, isOnline) };
   }
 
   let data;
@@ -57,9 +60,9 @@ async function lookupMw(word, apiKey, fetchFn = fetch) {
     // MW answers a bad key or quota problem with a plain-text 200.
     if (/limit|quota/i.test(text)) return { kind: "limit" };
     if (/invalid api key/i.test(text)) {
-      return { kind: "error", message: "Merriam-Webster rejected the API key. Check it in Settings." };
+      return { kind: "error", reason: "bad-key" };
     }
-    return { kind: "error", message: "Couldn't parse the dictionary response." };
+    return { kind: "error", reason: "service" };
   }
 
   if (!Array.isArray(data) || data.length === 0) return { kind: "notfound", suggestions: [] };

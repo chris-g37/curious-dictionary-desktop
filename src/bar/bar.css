@@ -267,6 +267,39 @@ body {
   color: var(--text-muted);
 }
 
+.error-title {
+  margin: 0 0 6px;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 20px;
+  color: var(--text-primary);
+}
+
+.error-message {
+  line-height: 1.55;
+}
+
+.error-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.error-actions:empty {
+  display: none;
+}
+
+.notice-link {
+  border: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 /* ---- History list ---- */
 
 #history {

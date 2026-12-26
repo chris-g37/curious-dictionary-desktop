@@ -70,6 +70,28 @@ function footerHtml(source, label, extraHtml = "") {
   return `<div class="footer">${badgeHtml(source, label)}${extraHtml}</div>`;
 }
 
+// Buttons that go with a problem or a notice (see src/engine/problems.js).
+const ACTION_LABELS = { retry: "Try again", settings: "Open Settings" };
+
+function problemActionsHtml(actions, cls) {
+  return (actions || [])
+    .map((a) => `<button class="${cls}" type="button" data-action="${esc(a)}">${esc(ACTION_LABELS[a] || a)}</button>`)
+    .join("");
+}
+
+function wireProblemActions() {
+  resultEl.querySelectorAll("[data-action]").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.dataset.action === "retry") {
+        runLookup();
+      } else {
+        window.api.openSettings();
+        window.api.hideBar();
+      }
+    })
+  );
+}
+
 function noticeHtml(notice) {
   if (!notice) return "";
   return `
@@ -78,7 +100,7 @@ function noticeHtml(notice) {
         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
         <path d="M12 7v6M12 16.5v.5" fill="none" stroke="currentColor" stroke-width="1.8" />
       </svg>
-      <span>${esc(notice.text)}</span>
+      <span>${esc(notice.text)} ${problemActionsHtml(notice.actions, "notice-link")}</span>
     </div>
   `;
 }
@@ -206,6 +228,7 @@ function renderEntry(entry, notice) {
     </div>
   `;
   wireActions(entry);
+  wireProblemActions();
 }
 
 function renderNotFound(response) {
@@ -244,6 +267,7 @@ function renderNotFound(response) {
       runLookup();
     });
   });
+  wireProblemActions();
 }
 
 // Design 2F: the daily limit is spent and there is no pack to fall back on.
@@ -269,14 +293,24 @@ function renderLimitNoPack(response) {
   });
 }
 
-function renderError(message) {
+const UNKNOWN_PROBLEM = {
+  title: "Something went wrong",
+  message: "The lookup didn't finish. Please try again.",
+  actions: ["retry"],
+};
+
+function renderError(problem) {
+  const p = problem || UNKNOWN_PROBLEM;
   resultEl.innerHTML = `
     <div class="card">
       <div class="card-scroll">
-        <p class="error-message">${esc(message)}</p>
+        <p class="error-title">${esc(p.title)}</p>
+        <p class="error-message">${esc(p.message)}</p>
+        <div class="error-actions">${problemActionsHtml(p.actions, "open-btn")}</div>
       </div>
     </div>
   `;
+  wireProblemActions();
 }
 
 // Design 2C. Offline lookups answer in a few ms, so the skeleton only appears
@@ -316,13 +350,13 @@ async function runLookup() {
   try {
     response = await window.api.lookupWord(word);
   } catch (err) {
-    response = { ok: false, error: "Something went wrong during the lookup." };
+    response = { ok: false, problem: UNKNOWN_PROBLEM };
   }
   clearTimeout(loadingTimer);
   if (seq !== lookupSeq) return;
 
   if (!response.ok) {
-    renderError(response.error);
+    renderError(response.problem);
   } else if (response.limit) {
     renderLimitNoPack(response);
   } else if (!response.found) {

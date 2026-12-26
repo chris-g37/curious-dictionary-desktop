@@ -5,13 +5,14 @@
 //   online-first:            Merriam-Webster -> pack as fallback
 //
 // Result shapes (all have ok):
-//   { ok: false, error }
+//   { ok: false, error, problem: { reason, title, message, actions } }  (problems.js)
 //   { ok: true, found: true, entry, notice? }
 //   { ok: true, found: false, word, source, sourceLabel, suggestions: [{word, pos?}], notice? }
 //   { ok: true, limit: true, noPack: true, count, max }          (design 2F)
-// `notice` is { kind: "limit" | "offline", text, count?, max? }  (design 2E).
+// `notice` is { kind: "limit" | "offline", text, count?, max?, actions? }  (design 2E).
 const { lookupMw, SOURCE_LABEL: MW_LABEL } = require("./mw");
 const { SOURCE_LABEL: PACK_LABEL } = require("./pack");
+const { problem, fallbackNotice, missNotice } = require("./problems");
 
 const DAILY_LIMIT = 1000;
 
@@ -40,7 +41,7 @@ function createCounter(store) {
   };
 }
 
-function createResolver({ pack, store, getApiKey, getSourceMode, fetchFn }) {
+function createResolver({ pack, store, getApiKey, getSourceMode, fetchFn, isOnline }) {
   const counter = createCounter(store);
   const shownCount = () => Math.min(counter.count(), DAILY_LIMIT);
 
@@ -82,16 +83,22 @@ function createResolver({ pack, store, getApiKey, getSourceMode, fetchFn }) {
   const found = (entry, notice) => ({ ok: true, found: true, entry, ...(notice ? { notice } : {}) });
 
   async function callMw(word) {
-    counter.increment();
-    const r = await lookupMw(word, getApiKey(), fetchFn);
+    const r = await lookupMw(word, getApiKey(), fetchFn, isOnline);
+    // A request that never left the computer doesn't use up the daily quota.
+    if (r.reason !== "offline") counter.increment();
     if (r.kind === "limit") counter.markExhausted();
     return r;
   }
 
+  const failed = (reason) => {
+    const p = problem(reason, { hasPack: pack.isAvailable() });
+    return { ok: false, error: `${p.title}. ${p.message}`, problem: p };
+  };
+
   // MW failed (error) and the pack has nothing: show the error, keeping the
   // pack's near matches when there is a pack.
   const mwErrorNoHit = (word, r) =>
-    pack.isAvailable() ? packNotFound(word, { kind: "offline", text: r.message }) : { ok: false, error: r.message };
+    pack.isAvailable() ? packNotFound(word, missNotice(r.reason)) : failed(r.reason);
 
   async function resolve(word) {
     const hasKey = Boolean(getApiKey());
@@ -99,10 +106,7 @@ function createResolver({ pack, store, getApiKey, getSourceMode, fetchFn }) {
     const limited = hasKey && counter.count() >= DAILY_LIMIT;
 
     if (!hasKey && !hasPack) {
-      return {
-        ok: false,
-        error: "No offline pack is installed and no API key is set. Open Curious from the tray icon and download the offline pack in Settings.",
-      };
+      return failed("no-source");
     }
 
     if (getSourceMode() !== "online-first") {
@@ -127,7 +131,7 @@ function createResolver({ pack, store, getApiKey, getSourceMode, fetchFn }) {
       if (hit) {
         return found(
           hit,
-          r.kind === "limit" ? limitNotice() : { kind: "offline", text: `${r.message} Showing the offline entry.` }
+          r.kind === "limit" ? limitNotice() : fallbackNotice(r.reason)
         );
       }
       return r.kind === "limit" ? limitedNoHit(word) : mwErrorNoHit(word, r);

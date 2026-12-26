@@ -83,7 +83,7 @@ function createInstaller({ getPackDir, pack, store, onProgress = () => {}, fetch
         res = await fetchFn(target, { redirect: "manual", signal });
       } catch (err) {
         if (err.name === "AbortError") throw err;
-        throw new InstallError("Couldn't reach the download server. Check your connection.");
+        throw new InstallError("Couldn't reach the download server. The pack needs the internet for this one download: check your Wi-Fi or data, then try again.");
       }
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");

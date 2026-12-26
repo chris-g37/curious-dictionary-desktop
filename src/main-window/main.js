@@ -586,6 +586,21 @@ function badgeHtml(source, label) {
   return `<span class="badge badge-${source === "mw" ? "mw" : "offline"}"><span class="dot"></span>${esc(label)}</span>`;
 }
 
+// Buttons that go with a problem or a notice (see src/engine/problems.js).
+const ACTION_LABELS = { retry: "Try again", settings: "Open Settings" };
+
+function problemActionsHtml(actions, cls) {
+  return (actions || [])
+    .map((a) => `<button class="${cls}" type="button" data-action="${esc(a)}">${esc(ACTION_LABELS[a] || a)}</button>`)
+    .join("");
+}
+
+function wireProblemActions() {
+  contentEl.querySelectorAll("[data-action]").forEach((b) =>
+    b.addEventListener("click", () => (b.dataset.action === "retry" ? runLookup() : showSettingsView()))
+  );
+}
+
 function noticeHtml(notice) {
   if (!notice) return "";
   return `
@@ -594,7 +609,7 @@ function noticeHtml(notice) {
         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
         <path d="M12 7v6M12 16.5v.5" fill="none" stroke="currentColor" stroke-width="1.8" />
       </svg>
-      <span>${esc(notice.text)}</span>
+      <span>${esc(notice.text)} ${problemActionsHtml(notice.actions, "notice-link")}</span>
     </div>`;
 }
 
@@ -681,6 +696,7 @@ function renderEntry(entry, notice) {
     }, 1500);
   });
   document.getElementById("pin-btn").addEventListener("click", () => window.api.toggleSaved(entry.word));
+  wireProblemActions();
   shownWord = entry.word;
   refreshPinButton();
   setFooterNote(sourceNote(entry.source));
@@ -722,6 +738,7 @@ function renderNotFound(res) {
   contentEl.querySelectorAll(".near-row").forEach((row) => {
     row.addEventListener("click", () => openWord(row.dataset.word));
   });
+  wireProblemActions();
   setFooterNote(sourceNote(res.source));
 }
 
@@ -739,10 +756,22 @@ function renderLimitNoPack(res) {
   setFooterNote("");
 }
 
-function renderError(message) {
+const UNKNOWN_PROBLEM = {
+  title: "Something went wrong",
+  message: "The lookup didn't finish. Please try again.",
+  actions: ["retry"],
+};
+
+function renderError(problem) {
+  const p = problem || UNKNOWN_PROBLEM;
   hasContent = true;
   applyLayout();
-  contentEl.innerHTML = `<p class="state-text">${esc(message)}</p>`;
+  contentEl.innerHTML = `
+    <h2 class="state-title">${esc(p.title)}</h2>
+    <p class="state-text">${esc(p.message)}</p>
+    <div class="state-actions">${problemActionsHtml(p.actions, "btn")}</div>
+  `;
+  wireProblemActions();
   setFooterNote("");
 }
 
@@ -786,12 +815,12 @@ async function runLookup() {
   try {
     res = await window.api.lookupWord(word);
   } catch (err) {
-    res = { ok: false, error: "Something went wrong during the lookup." };
+    res = { ok: false, problem: UNKNOWN_PROBLEM };
   }
   clearTimeout(timer);
   if (seq !== lookupSeq) return;
 
-  if (!res.ok) renderError(res.error);
+  if (!res.ok) renderError(res.problem);
   else if (res.limit) renderLimitNoPack(res);
   else if (!res.found) renderNotFound(res);
   else renderEntry(res.entry, res.notice);
