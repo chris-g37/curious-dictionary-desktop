@@ -5,9 +5,20 @@
 const fs = require("fs");
 const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
+const { createMatcher, oneEditAway } = require("./spelling");
 
 const SOURCE_LABEL = "Offline · Wiktionary";
 const MAX_SUGGESTIONS = 5;
+// "Did you mean" scores: roughly the number of spelling mistakes, plus up to
+// ~0.7 for how uncommon the word is.
+const RARE_WORD = 1.6;
+const CONVINCING = 2.4;
+
+// "occurred" of "occur", but not "recieve" of "receive".
+function isInflection(form, lemma) {
+  const ending = /(?:s|ed|ing|er|est)$/.exec(form);
+  return Boolean(ending) && !lemma.endsWith(ending[0]);
+}
 
 // Prefers the full pack, falls back to core. Returns null if neither exists.
 function findPackFile(packDir) {
@@ -43,6 +54,16 @@ function createPack(getPackDir) {
                   "SELECT word_lower FROM freq WHERE word_lower >= ? AND word_lower < ? ORDER BY rank LIMIT ?"
                 )
               : null,
+            everyday: hasTable("freq")
+              ? db.prepare("SELECT word_lower, rank FROM freq WHERE LENGTH(word_lower) BETWEEN ? AND ?")
+              : null,
+            // Which word a form belongs to, the most common one first.
+            formOf: hasTable("freq")
+              ? db.prepare(
+                  `SELECT r.lemma, f.rank FROM redirects r LEFT JOIN freq f ON f.word_lower = LOWER(r.lemma)
+                   WHERE r.form = ? ORDER BY COALESCE(f.rank, 1000000) LIMIT 1`
+                )
+              : db.prepare("SELECT lemma, NULL AS rank FROM redirects WHERE form = ? LIMIT 1"),
             display: db.prepare("SELECT word, pos FROM entries WHERE word_lower = ? ORDER BY id LIMIT 1"),
             range: db.prepare(
               `SELECT MIN(word) AS word, MIN(pos) AS pos FROM entries
@@ -192,15 +213,83 @@ function createPack(getPackDir) {
     return out;
   }
 
-  // Near matches for a word that was not found: the longest prefix (up to 6
-  // letters, shorter than the word) that has any entries wins.
-  function suggest(word) {
-    const lower = word.toLowerCase();
-    for (let len = Math.min(lower.length - 1, 6); len >= 2; len--) {
-      const out = complete(lower.slice(0, len));
-      if (out.length > 0) return out;
+  // Words spelled like `lower`, best first. Everyday words are scanned one row
+  // at a time (nothing is kept but the few that match); rarer words are only
+  // tried when they are a single mistake away. The final order mixes how close
+  // the spelling is with how common the word is.
+  function similar(lower) {
+    const q = open();
+    if (!q || lower.length < 3) return [];
+    const costOf = createMatcher(lower);
+    const scored = new Map();
+    const commonness = (rank) => 0.12 * Math.log10(rank + 1);
+
+    if (q.everyday) {
+      for (const { word_lower, rank } of q.everyday.iterate(lower.length - 2, lower.length + 2)) {
+        const cost = costOf(word_lower);
+        if (cost !== Infinity && word_lower !== lower) scored.set(word_lower, cost + commonness(rank));
+      }
     }
-    return [];
+    for (const candidate of oneEditAway(lower)) {
+      if (scored.has(candidate) || candidate.length < 3) continue;
+      const cost = costOf(candidate);
+      if (cost === Infinity) continue;
+      if (q.display.get(candidate)) {
+        scored.set(candidate, cost + RARE_WORD);
+        continue;
+      }
+      // No entry of its own: either an inflection (occurred -> occur), which is
+      // a fine suggestion, or a known misspelling (recieve -> receive), where
+      // the word it points to is the one to offer.
+      const form = q.formOf.get(candidate);
+      if (!form) continue;
+      const lemma = form.lemma.toLowerCase();
+      const word = isInflection(candidate, lemma) ? candidate : lemma;
+      const score = cost + (form.rank === null ? RARE_WORD : commonness(form.rank) + 0.1);
+      if (!(scored.get(word) <= score)) scored.set(word, score);
+    }
+    const ranked = [...scored].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+    // Anything far behind the best match is noise.
+    return ranked.filter(([, score]) => score <= ranked[0][1] + 1.2).map(([word, score]) => ({ word, score }));
+  }
+
+  // Wiktionary has pages for common mistakes too ("accomodate"); offering one
+  // of those as the correction would be wrong.
+  function isMisspelling(word) {
+    return /\bmisspelling of\b/i.test(gloss(word) || "");
+  }
+
+  // Near matches for a word that was not found: similar spellings first. Only
+  // when there is no convincing one do words with the same beginning fill the
+  // list (the longest prefix, up to 6 letters, that has entries).
+  function suggest(word) {
+    const q = open();
+    if (!q) return [];
+    const lower = word.trim().toLowerCase();
+    const out = [];
+    const seen = new Set([lower]);
+    const add = (item) => {
+      const key = item.word.toLowerCase();
+      if (seen.has(key) || out.length >= MAX_SUGGESTIONS) return;
+      seen.add(key);
+      out.push(item);
+    };
+    const matches = similar(lower);
+    for (const { word: match } of matches) {
+      if (out.length >= MAX_SUGGESTIONS) break;
+      if (isMisspelling(match)) continue;
+      const row = q.display.get(match);
+      add(row ? { word: row.word, pos: row.pos } : { word: match });
+    }
+    if (out.length > 0 && matches[0].score < CONVINCING) return out;
+    for (let len = Math.min(lower.length - 1, 6); len >= 2; len--) {
+      const found = complete(lower.slice(0, len));
+      if (found.length > 0) {
+        found.forEach(add);
+        break;
+      }
+    }
+    return out;
   }
 
   return { isAvailable, info, lookup, gloss, suggest, complete, close };
