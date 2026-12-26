@@ -114,7 +114,7 @@ async function main() {
       "sound files and inflection tables removed) and converted to SQLite.",
       "The packs remain under the same license (share-alike).",
       "",
-      "Built by Fetchmate Chief Technologies - https://services.fetchmate.tech",
+      "Built by Fetchmate Chief Technologies - https://fetchmate.tech",
       "",
     ].join("\n")
   );

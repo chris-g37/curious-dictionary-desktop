@@ -57,7 +57,7 @@ const TOP_OFFSET_RATIO = 0.15;
 const BOTTOM_MARGIN = 12;
 // Only https links to these hosts may be opened in the user's browser.
 const ALLOWED_EXTERNAL_HOSTS = new Set([
-  "services.fetchmate.tech",
+  "fetchmate.tech",
   "en.wiktionary.org",
   "kaikki.org",
   "dictionaryapi.com",

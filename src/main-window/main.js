@@ -536,7 +536,7 @@ async function renderAbout() {
           <div class="about-version">Version ${esc(info.version)}</div>
         </div>
       </div>
-      ${extLink("https://services.fetchmate.tech", "Built by Fetchmate Chief Technologies ↗", "credit-link")}
+      ${extLink("https://fetchmate.tech", "Built by Fetchmate Chief Technologies ↗", "credit-link")}
 
       <div class="section-label">Dictionary data</div>
       <div class="card">

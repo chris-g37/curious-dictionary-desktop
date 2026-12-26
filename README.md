@@ -7,7 +7,7 @@ reading there is a full main window with autocomplete, recent lookups and a
 Saved list. It lives in the system tray, works **offline** from a built-in
 dictionary pack, and can optionally use Merriam-Webster as a second source.
 
-Built by [Fetchmate Chief Technologies](https://services.fetchmate.tech).
+Built by [Fetchmate Chief Technologies](https://fetchmate.tech).
 
 ## Dictionary sources
 
@@ -143,7 +143,7 @@ live from the pack each time.
 ### External links
 
 Links open in your browser only for HTTPS URLs on an allowlist:
-services.fetchmate.tech, en.wiktionary.org, kaikki.org, dictionaryapi.com.
+fetchmate.tech, en.wiktionary.org, kaikki.org, dictionaryapi.com.
 Pack downloads have their own separate allowlist (github.com and the
 release-assets.githubusercontent.com host GitHub redirects assets to), checked
 on every redirect hop.
@@ -163,7 +163,7 @@ on every redirect hop.
   or cached.
 - **Fonts:** Fraunces, Inter and JetBrains Mono, SIL Open Font License 1.1
   (texts in `src/fonts/`).
-- **Credit:** Built by [Fetchmate Chief Technologies](https://services.fetchmate.tech).
+- **Credit:** Built by [Fetchmate Chief Technologies](https://fetchmate.tech).
 
 ## Internals
 

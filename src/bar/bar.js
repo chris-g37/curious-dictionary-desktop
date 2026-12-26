@@ -27,7 +27,7 @@ window.api.onThemeChanged((theme) => {
 if (creditLink) {
   creditLink.addEventListener("click", (event) => {
     event.preventDefault();
-    window.api.openExternal("https://services.fetchmate.tech");
+    window.api.openExternal("https://fetchmate.tech");
   });
 }
 
