@@ -9,6 +9,7 @@
     let words = [];
     let index = -1;
     let away = false;
+    let missed = false; // the current word had no entry
     const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
     return {
@@ -17,11 +18,18 @@
           away = false;
           return;
         }
-        words = words.slice(0, index + 1);
-        words.push(word);
+        // A word that was not found is replaced by the next one, so Back never
+        // lands on a misspelling.
+        words = words.slice(0, missed ? index : index + 1);
+        missed = false;
+        const last = words[words.length - 1];
+        if (!last || !same(last, word)) words.push(word);
         if (words.length > MAX) words.shift();
         index = words.length - 1;
         away = false;
+      },
+      miss() {
+        missed = true;
       },
       leave() {
         away = true;
@@ -36,10 +44,12 @@
         if (!this.canBack()) return null;
         if (away) away = false;
         else index--;
+        missed = false;
         return words[index];
       },
       forward() {
         if (!this.canForward()) return null;
+        missed = false;
         return words[++index];
       },
     };

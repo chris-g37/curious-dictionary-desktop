@@ -32,10 +32,12 @@ win:
       arch: [x64]
 
 portable:
-  artifactName: ${productName}-${version}-portable.${ext}
+  # No version in the file names, so the website can link to
+  # releases/latest/download/<name> once and always give the newest build.
+  artifactName: Curious-Dictionary-Portable.${ext}
 
 nsis:
-  artifactName: ${productName}-${version}-setup.${ext}
+  artifactName: Curious-Dictionary-Setup.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true

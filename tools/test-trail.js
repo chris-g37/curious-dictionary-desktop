@@ -24,6 +24,13 @@ t.leave(); // cleared the box: Back returns to the word that was open
 assert(!t.canForward());
 assert.strictEqual(t.back(), "date");
 assert.strictEqual(t.back(), "banana");
+const typo = createTrail();
+typo.visit("serendipity");
+typo.visit("epathy");
+typo.miss();
+typo.visit("apathy"); // picked from "Did you mean"
+assert.strictEqual(typo.back(), "serendipity");
+assert.strictEqual(typo.forward(), "apathy");
 const long = createTrail();
 for (let i = 0; i < 80; i++) long.visit("w" + i);
 let steps = 0;

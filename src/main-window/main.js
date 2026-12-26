@@ -556,11 +556,14 @@ async function renderSettings() {
             <div class="row-sub">Optional — enables Merriam-Webster as a second source</div></div>
             <button class="link" id="get-key" type="button">Get a free key →</button>
           </div>
-          <div class="key-field">
-            <input id="api-key" type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false" />
-            <button class="icon-btn" id="toggle-key" type="button" aria-label="Show key">${EYE}</button>
+          <div class="key-line">
+            <div class="key-field">
+              <input id="api-key" type="password" placeholder="Paste your API key" aria-label="Merriam-Webster API key" autocomplete="off" spellcheck="false" />
+              <button class="icon-btn" id="toggle-key" type="button" aria-label="Show key">${EYE}</button>
+            </div>
+            <button class="btn btn-primary" id="save-key" type="button" disabled>Save key</button>
           </div>
-          <div class="key-status" id="key-status"></div>
+          <div class="key-status" id="key-status" role="status"></div>
         </div>
       </div>
 
@@ -603,15 +606,35 @@ async function renderSettings() {
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => (el.textContent = ""), 2000);
   };
-  const saveKey = async () => {
-    await window.api.saveApiKey(keyInput.value);
-    hasKey = keyInput.value.trim() !== "";
-    flash(document.getElementById("key-status"), "Saved");
+  // The key is saved by the button (or Enter), never silently, and the line
+  // below always says where things stand.
+  const saveKeyBtn = document.getElementById("save-key");
+  const keyStatus = document.getElementById("key-status");
+  let savedKey = (settings.apiKey || "").trim();
+  const showKeyState = (justSaved = false) => {
+    const typed = keyInput.value.trim();
+    const changed = typed !== savedKey;
+    saveKeyBtn.disabled = !changed;
+    saveKeyBtn.textContent = changed && !typed ? "Remove key" : "Save key";
+    keyStatus.classList.toggle("pending", changed);
+    if (changed) keyStatus.textContent = typed ? "Not saved yet" : "Not removed yet";
+    else if (justSaved) keyStatus.textContent = savedKey ? "Key saved. Merriam-Webster is on." : "Key removed. Merriam-Webster is off.";
+    else keyStatus.textContent = savedKey ? "A key is saved" : "";
   };
-  keyInput.addEventListener("blur", saveKey);
+  const saveKey = async () => {
+    const typed = keyInput.value.trim();
+    if (typed === savedKey) return;
+    await window.api.saveApiKey(typed);
+    savedKey = typed;
+    hasKey = typed !== "";
+    showKeyState(true);
+  };
+  keyInput.addEventListener("input", () => showKeyState());
   keyInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") keyInput.blur();
+    if (event.key === "Enter") saveKey();
   });
+  saveKeyBtn.addEventListener("click", saveKey);
+  showKeyState();
   document.getElementById("toggle-key").addEventListener("click", () => {
     keyInput.type = keyInput.type === "password" ? "text" : "password";
   });
@@ -1001,8 +1024,10 @@ async function runLookup({ revisit = false } = {}) {
 
   if (!res.ok) renderError(res.problem);
   else if (res.limit) renderLimitNoPack(res);
-  else if (!res.found) renderNotFound(res);
-  else renderEntry(res.entry, res.notice);
+  else if (!res.found) {
+    trail.miss();
+    renderNotFound(res);
+  } else renderEntry(res.entry, res.notice);
 }
 
 // ---- Autocomplete (3F) ------------------------------------------------------

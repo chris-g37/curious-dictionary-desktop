@@ -404,6 +404,7 @@ async function runLookup({ revisit = false } = {}) {
   } else if (response.limit) {
     renderLimitNoPack(response);
   } else if (!response.found) {
+    trail.miss();
     renderNotFound(response);
   } else {
     renderEntry(response.entry, response.notice);
