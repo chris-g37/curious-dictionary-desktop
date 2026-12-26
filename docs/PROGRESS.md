@@ -48,7 +48,6 @@ Notes:
 - After Task 6 (a): the screenshot showed no Electron rows. With no window open, Windows lists the app's processes one by one under "Background processes" as "Electron", lower down than the screenshot reached. The "A minimalist Windows dictionar…" row (2.8 MB) is a different process: that name is the package description, which only the packaged exe carries. It is probably a leftover from the installed or portable build. To read (a): Details tab, sort by name, add up every electron.exe row.
 
 ## Backlog (not scheduled)
-- Keyboard shortcut recording in Settings (design 4A "Record").
 - Double-click lookup (design 4A, marked Experimental).
 - Launch at startup (design 4A).
 - FTS5 search: the 2a smoke test showed FTS5 works under Electron 45; still not needed.
@@ -184,9 +183,19 @@ Recommendation: A. Words not in the list (the long tail, ~80% of pack words) wou
 - `src/bar/bar.css`, `src/bar/bar.html`, `src/bar/bar.js`: `#app` is a flex column capped at `--max-bar-height`. Every card uses `.card-scroll` (`overflow-y: auto`) so long entries (e.g., `shook` -> `shake`) scroll smoothly inside the window with the search pill pinned at the top and the card footer (source badge + Copy / Pin / History / Open in app) pinned at the bottom of the card. Added a subtle `"by Fetchmate Chief Technologies"` pill at the bottom of the summon bar linking to `https://services.fetchmate.tech` via `window.api.openExternal`.
 - Version bumped to `2.0.1`.
 
+### v2.1.0 — Pre-launch updates (2026-12-26)
+- Credit links and the openExternal allowlist: services.fetchmate.tech -> fetchmate.tech.
+- Did you mean: `src/engine/spelling.js` (weighted edit distance: vowel swaps, doubled letters, swapped letters and sound-alikes cost less) over the pack's ranked words, plus one-mistake lookups for rare words. Rows are streamed, nothing is kept in memory. About 0.2 to 0.8 s on Chris's laptop, only when a word is not found. Known misspellings in Wiktionary (recieve) resolve to the real word.
+- Offline and network messages: `src/engine/problems.js`. Reasons: offline, slow (10 s timeout), blocked, service, bad-key, no-source, with Try again / Open Settings. A request that never left the computer no longer counts towards the 1,000 a day.
+- Back / Forward in the bar and main window (`src/shared/trail.js`): arrows, Alt+Left/Right, mouse buttons. In memory only; a misspelling is replaced by the word picked next; revisits don't reorder recents.
+- Shortcuts can be changed in Settings (`src/engine/shortcuts.js`, store key `shortcuts`). Ours are unregistered while recording. Limit: Windows only reports combinations registered globally by another app, so shortcuts inside apps are covered by a fixed list of well-known ones.
+- Merriam-Webster key: Save key button with a "Not saved yet" state; it no longer saves on blur.
+- Installer file names carry no version, so `releases/latest/download/Curious-Dictionary-Setup.exe` always works. The app release must be marked Latest and the `packs` release must not be.
+- Checked: test-spelling, test-resolver, test-installer, test-trail, test-shortcuts all pass; the dev app was driven on a separate profile while the installed copy ran (it held both default shortcuts, which exercised the real conflict path). Not checked by hand: the packaged exe, light/dark on every screen, mouse back/forward buttons.
+
 ## Notes for the next window
 - Task 7 (Shona) is deferred until Chris asks for it; it needs data/kaikki-shona.jsonl.
-- Distribution (Microsoft Store / GitHub Releases / code signing) has been discussed but not started; see the backlog.
+- Distribution: 2.1.0 is built but not released. Next: Chris hand-tests the installer, then publish it on GitHub Releases as Latest, then push the website's download button. After that: Microsoft Store (free signing) and code signing.
 
 ## Old notes (Task 1, done)
 - Input file: `data/kaikki-english.jsonl` in the repo root (Chris downloads the English extract from kaikki.org/dictionary/English and renames it). Check it exists before starting; if not, stop and ask.

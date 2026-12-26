@@ -9,6 +9,11 @@ dictionary pack, and can optionally use Merriam-Webster as a second source.
 
 Built by [Fetchmate Chief Technologies](https://fetchmate.tech).
 
+**Download for Windows:**
+[Curious-Dictionary-Setup.exe](https://github.com/chris-g37/curious-dictionary-desktop/releases/latest/download/Curious-Dictionary-Setup.exe)
+(always the newest version). On first run, download the offline pack and you
+are ready.
+
 ## Dictionary sources
 
 | Source | What it is | Needs |
@@ -60,7 +65,7 @@ else) and shows a notice when the limit is reached.
 
 3. Optional: add a Merriam-Webster API key. Open **Settings** (tray menu, or
    the Settings item in the main window) and paste the key into the
-   Merriam-Webster field ("Get a free key" links to
+   Merriam-Webster field, then click **Save key** ("Get a free key" links to
    [dictionaryapi.com](https://dictionaryapi.com/)). As an alternative,
    `copy config.example.js config.js` and paste the key there before first
    run; the app copies it into its own settings once. `config.js` is
@@ -74,7 +79,13 @@ else) and shows a notice when the limit is reached.
 
 ## Using it
 
-- **Ctrl+Shift+Space**, or left-clicking the tray icon: show or hide the bar
+- **Ctrl+Shift+Space**, or left-clicking the tray icon: show or hide the bar.
+  This and the next shortcut can be changed in **Settings > Summon**; the app
+  refuses combinations that Windows, common apps or another running app use.
+- **Back / Forward**: the arrows in the search box, **Alt+←** / **Alt+→**, or
+  the back/forward buttons on a mouse move between the words you looked up.
+- Misspelled a word? "Did you mean" matches by spelling and sound, so
+  "epathy" offers apathy and empathy.
 - Type a word, press **Enter**. With a pack installed, suggestions with
   everyday words first appear in the main window as you type.
 - **Ctrl+Shift+D**: select a word in any Windows app and press this to pop the
@@ -110,7 +121,10 @@ the offline pack, the raw data, `tools/` or `docs/` (see `electron-builder.yml`)
 - `src/engine/`: the lookup engine. `pack.js` reads the offline pack with
   Node's built-in `node:sqlite`; `mw.js` calls Merriam-Webster; `resolver.js`
   decides the order, normalizes results to one shape and keeps the daily call
-  counter; `installer.js` downloads, verifies and installs packs.
+  counter; `spelling.js` finds similar spellings; `problems.js` words the
+  offline and network messages; `shortcuts.js` holds the shortcut rules;
+  `installer.js` downloads, verifies and installs packs.
+- `src/shared/trail.js`: back/forward history, used by both windows.
 - `src/bar/`: the summon bar renderer.
 - `src/main-window/`: the main window renderer (look up, Saved, Settings,
   About).
