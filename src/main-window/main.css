@@ -1044,6 +1044,34 @@ footer {
 
 /* ---- Settings + About panes (4A / 5A) ---- */
 
+#shortcut-rows {
+  border-bottom: 1px solid var(--line);
+}
+
+.shortcut-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.keys.capturing {
+  min-height: 34px;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 9px;
+}
+
+.keys-wait {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.row-error {
+  color: var(--accent-strong);
+}
+
 .pane {
   max-width: 640px;
 }

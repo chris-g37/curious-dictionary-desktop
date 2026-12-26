@@ -23,6 +23,7 @@ const Store = require("electron-store");
 const { createPack } = require("./src/engine/pack");
 const { createResolver } = require("./src/engine/resolver");
 const { createInstaller } = require("./src/engine/installer");
+const shortcutRules = require("./src/engine/shortcuts");
 
 let config;
 try {
@@ -43,6 +44,7 @@ const store = new Store({
     floatingIcon: { enabled: false, x: null, y: null, pinned: false },
     sourceMode: "offline-first",
     saved: [],
+    shortcuts: { ...shortcutRules.DEFAULTS },
   },
 });
 
@@ -386,6 +388,13 @@ function createMainWindow(options = {}) {
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("closed", () => {
     mainWindow = null;
+    setCapturingShortcut(false);
+  });
+  // Leaving the window in the middle of choosing a shortcut cancels it.
+  mainWindow.on("blur", () => {
+    if (!capturingShortcut) return;
+    setCapturingShortcut(false);
+    broadcastShortcuts();
   });
   return mainWindow;
 }
@@ -496,17 +505,105 @@ function showFloatingIconMenu() {
   menu.popup({ window: iconWindow });
 }
 
+// ---- Global shortcuts -------------------------------------------------------
+// Both can be changed in Settings. Windows gives each combination to one app
+// only, so registering can fail; `shortcutActive` remembers which ones work.
+const SHORTCUT_ACTIONS = { summon: () => toggleBar(), selection: () => handleSelectionHotkey() };
+const shortcutActive = { summon: false, selection: false };
+let capturingShortcut = false;
+
+function getShortcuts() {
+  const saved = store.get("shortcuts") || {};
+  const pick = (name) => shortcutRules.normalize(saved[name]) || shortcutRules.DEFAULTS[name];
+  return { summon: pick("summon"), selection: pick("selection") };
+}
+
+function tryRegister(name, accelerator) {
+  try {
+    return globalShortcut.register(accelerator, SHORTCUT_ACTIONS[name]);
+  } catch (err) {
+    return false;
+  }
+}
+
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  const current = getShortcuts();
+  for (const name of Object.keys(SHORTCUT_ACTIONS)) shortcutActive[name] = tryRegister(name, current[name]);
+}
+
+function shortcutState() {
+  const current = getShortcuts();
+  const state = {};
+  for (const name of Object.keys(current)) {
+    state[name] = {
+      accelerator: current[name],
+      active: shortcutActive[name],
+      isDefault: current[name] === shortcutRules.DEFAULTS[name],
+    };
+  }
+  return state;
+}
+
+// While Settings waits for a new combination, ours are switched off so that
+// pressing the current one reaches the page instead of opening the bar.
+function setCapturingShortcut(on) {
+  if (on === capturingShortcut) return;
+  capturingShortcut = on;
+  if (on) globalShortcut.unregisterAll();
+  else registerShortcuts();
+}
+
+function saveShortcut(name, accelerator) {
+  const current = getShortcuts();
+  const check = shortcutRules.validate(name, accelerator, current);
+  if (!check.ok) return check;
+
+  // Ask Windows for it before saving, so a taken one never replaces a working one.
+  globalShortcut.unregisterAll();
+  const free = tryRegister(name, check.accelerator);
+  if (free) store.set("shortcuts", { ...current, [name]: check.accelerator });
+  capturingShortcut = false;
+  registerShortcuts();
+  if (!free) {
+    return { ok: false, error: `Another app is already using ${check.accelerator}. Pick a different one.` };
+  }
+  updateTrayMenu();
+  broadcastShortcuts();
+  return { ok: true };
+}
+
+function broadcastShortcuts() {
+  if (mainWindow) mainWindow.webContents.send("shortcuts-changed", shortcutState());
+}
+
+// Without this, a taken shortcut looks like an app that doesn't work.
+function warnAboutTakenShortcuts() {
+  const current = getShortcuts();
+  const taken = Object.keys(current).filter((name) => !shortcutActive[name]);
+  if (taken.length === 0 || !tray) return;
+  tray.displayBalloon({
+    title: "Curious Dictionary",
+    content: `${taken.map((name) => current[name]).join(" and ")} is already used by another app. Click here to choose a different shortcut.`,
+  });
+}
+
 function createTray() {
   const iconPath = path.join(__dirname, "assets", "icons", "tray-icon.png");
   tray = new Tray(iconPath);
   tray.setToolTip("Curious Dictionary");
 
   tray.on("click", toggleBar);
+  tray.on("balloon-click", () => createMainWindow({ pane: "settings" }));
+  updateTrayMenu();
+}
 
+function updateTrayMenu() {
+  if (!tray) return;
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Open Curious", click: () => createMainWindow() },
-      { label: "Search (Ctrl+Shift+Space)", click: toggleBar },
+      { label: `Search (${getShortcuts().summon})`, click: toggleBar },
       { label: "Settings", click: () => createMainWindow({ pane: "settings" }) },
       { type: "separator" },
       {
@@ -561,8 +658,13 @@ app.whenReady().then(() => {
 
   nativeTheme.on("updated", broadcastTheme);
 
-  globalShortcut.register("Ctrl+Shift+Space", toggleBar);
-  globalShortcut.register("Ctrl+Shift+D", handleSelectionHotkey);
+  registerShortcuts();
+  warnAboutTakenShortcuts();
+
+  ipcMain.handle("get-shortcuts", () => shortcutState());
+  ipcMain.on("capture-shortcut", (event, on) => setCapturingShortcut(on === true));
+  ipcMain.handle("save-shortcut", (event, name, accelerator) => saveShortcut(name, accelerator));
+  ipcMain.handle("reset-shortcut", (event, name) => saveShortcut(name, shortcutRules.DEFAULTS[name]));
 
   ipcMain.on("hide-bar", () => hideBar());
 

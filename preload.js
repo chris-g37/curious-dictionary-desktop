@@ -38,6 +38,13 @@ contextBridge.exposeInMainWorld("api", {
   getRecentHistory: () => ipcRenderer.invoke("get-recent-history"),
   requestClearHistory: () => ipcRenderer.invoke("request-clear-history"),
 
+  getShortcuts: () => ipcRenderer.invoke("get-shortcuts"),
+  captureShortcut: (on) => ipcRenderer.send("capture-shortcut", on),
+  saveShortcut: (name, accelerator) => ipcRenderer.invoke("save-shortcut", name, accelerator),
+  resetShortcut: (name) => ipcRenderer.invoke("reset-shortcut", name),
+  onShortcutsChanged: (callback) =>
+    ipcRenderer.on("shortcuts-changed", (event, state) => callback(state)),
+
   getSettings: () => ipcRenderer.invoke("get-settings"),
   saveApiKey: (key) => ipcRenderer.invoke("save-api-key", key),
   saveSourceMode: (mode) => ipcRenderer.invoke("save-source-mode", mode),

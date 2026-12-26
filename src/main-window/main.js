@@ -53,6 +53,7 @@ function applyLayout() {
 function showLookupView() {
   if (view === "lookup") return;
   view = "lookup";
+  stopCapture();
   hasContent = false;
   contentEl.innerHTML = "";
   applyLayout();
@@ -216,6 +217,7 @@ async function renderSaved() {
 
 function enterPane(name) {
   view = name;
+  stopCapture();
   hasContent = true;
   lookupSeq++; // drop any lookup still in flight
   closeDropdown();
@@ -390,6 +392,145 @@ window.api.onPackChanged(async () => {
 const EYE =
   '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
 
+// ---- Shortcuts (Settings > Summon) ------------------------------------------
+// The main process owns the shortcuts and the rules; this part only listens
+// for the keys and shows the outcome.
+
+const SHORTCUT_ROWS = [
+  { name: "summon", title: "Show search bar", sub: "Opens the summon bar from anywhere" },
+  { name: "selection", title: "Look up selected word", sub: "Select a word in any app, then press this" },
+];
+let shortcuts = null;
+let capture = null; // { name, held } while waiting for a combination
+let shortcutError = null; // { name, text }
+
+const PUNCTUATION = {
+  Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";",
+  Quote: "'", Backquote: "`", Backslash: "\\", Comma: ",", Period: ".", Slash: "/",
+};
+
+// The non-modifier part of a key press as Electron spells it, or "" if it is a
+// modifier or a key we don't offer.
+function keyName(event) {
+  if (/^[a-z]$/i.test(event.key)) return event.key.toUpperCase();
+  const letterOrDigit = /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code);
+  if (letterOrDigit) return letterOrDigit[1];
+  if (/^F\d{1,2}$/.test(event.code) || event.code === "Space") return event.code;
+  return PUNCTUATION[event.code] || "";
+}
+
+function heldModifiers(event) {
+  return [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift"].filter(Boolean);
+}
+
+const keysHtml = (parts) => parts.map((k) => `<kbd>${esc(k)}</kbd>`).join("");
+
+function renderShortcutRows() {
+  const el = document.getElementById("shortcut-rows");
+  if (!el || !shortcuts) return;
+  el.innerHTML = SHORTCUT_ROWS.map(({ name, title, sub }) => {
+    const s = shortcuts[name];
+    const waiting = capture && capture.name === name;
+    let note = `<div class="row-sub">${esc(sub)}</div>`;
+    if (waiting) {
+      note = `<div class="row-sub">Press the new keys together. Esc cancels. If nothing happens, another app already owns that combination.</div>`;
+    } else if (shortcutError && shortcutError.name === name) {
+      note = `<div class="row-sub row-error" role="alert">${esc(shortcutError.text)}</div>`;
+    } else if (!s.active) {
+      note = `<div class="row-sub row-error" role="alert">Not working: another app is using ${esc(s.accelerator)}. Choose a different one.</div>`;
+    }
+    return `
+      <div class="row">
+        <div><div class="row-title">${esc(title)}</div>${note}</div>
+        <div class="shortcut-side">
+          <div class="keys${waiting ? " capturing" : ""}">${
+            waiting
+              ? keysHtml(capture.held) || '<span class="keys-wait">Press keys…</span>'
+              : keysHtml(s.accelerator.split("+"))
+          }</div>
+          ${waiting ? `<button class="btn" type="button" data-shortcut-cancel>Cancel</button>` : `<button class="btn" type="button" data-shortcut-change="${name}">Change</button>`}
+          ${!waiting && !s.isDefault ? `<button class="link" type="button" data-shortcut-reset="${name}">Reset</button>` : ""}
+        </div>
+      </div>`;
+  }).join("");
+
+  el.querySelectorAll("[data-shortcut-change]").forEach((b) =>
+    b.addEventListener("click", () => {
+      shortcutError = null;
+      capture = { name: b.dataset.shortcutChange, held: [] };
+      window.api.captureShortcut(true);
+      renderShortcutRows();
+    })
+  );
+  el.querySelectorAll("[data-shortcut-cancel]").forEach((b) => b.addEventListener("click", () => stopCapture()));
+  el.querySelectorAll("[data-shortcut-reset]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const name = b.dataset.shortcutReset;
+      showShortcutResult(name, await window.api.resetShortcut(name));
+    })
+  );
+}
+
+function stopCapture() {
+  if (!capture) return;
+  capture = null;
+  window.api.captureShortcut(false);
+  renderShortcutRows();
+}
+
+async function showShortcutResult(name, result) {
+  shortcutError = result.ok ? null : { name, text: result.error };
+  applyShortcuts(await window.api.getShortcuts());
+}
+
+function applyShortcuts(state) {
+  shortcuts = state;
+  document.getElementById("summon-hint").textContent = state.summon.accelerator;
+  renderShortcutRows();
+}
+
+window.api.onShortcutsChanged((state) => {
+  capture = null;
+  applyShortcuts(state);
+});
+
+// Capture phase, so nothing else on the page reacts to these keys.
+document.addEventListener(
+  "keydown",
+  async (event) => {
+    if (!capture) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      stopCapture();
+      return;
+    }
+    if (event.repeat) return;
+    const { name } = capture;
+    const key = keyName(event);
+    capture.held = [...heldModifiers(event), ...(key ? [key] : [])];
+    renderShortcutRows();
+    if (["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(event.key)) return;
+    // Anything else ends the capture; the main process judges the combination.
+    const accelerator = event.metaKey ? "" : capture.held.join("+");
+    capture = null;
+    const result = await window.api.saveShortcut(name, key ? accelerator : "");
+    window.api.captureShortcut(false);
+    showShortcutResult(name, result);
+  },
+  true
+);
+
+document.addEventListener(
+  "keyup",
+  (event) => {
+    if (!capture) return;
+    capture.held = heldModifiers(event);
+    renderShortcutRows();
+  },
+  true
+);
+
 async function renderSettings() {
   const [settings, fi] = await Promise.all([window.api.getSettings(), window.api.getFloatingIconSettings()]);
   if (view !== "settings") return;
@@ -425,14 +566,7 @@ async function renderSettings() {
 
       <div class="section-label">Summon</div>
       <div class="card">
-        <div class="row">
-          <div><div class="row-title">Show search bar</div><div class="row-sub">Opens the summon bar from anywhere</div></div>
-          <div class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></div>
-        </div>
-        <div class="row">
-          <div><div class="row-title">Look up selected word</div><div class="row-sub">Select a word in any app, then press this</div></div>
-          <div class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>D</kbd></div>
-        </div>
+        <div id="shortcut-rows"></div>
         <div class="row">
           <div><div class="row-title">Floating icon</div><div class="row-sub">A draggable icon on screen</div></div>
           <button id="fi-switch" class="switch" role="switch" aria-checked="${fi.enabled}" type="button"></button>
@@ -456,6 +590,8 @@ async function renderSettings() {
     </div>
   `;
 
+  shortcutError = null;
+  renderShortcutRows();
   renderPackSection();
   loadPackUi();
 
@@ -1048,6 +1184,7 @@ window.addEventListener("focus", () => {
 
 (async function boot() {
   hasKey = Boolean(((await window.api.getSettings()).apiKey || "").trim());
+  applyShortcuts(await window.api.getShortcuts());
   await Promise.all([refreshHistory(), loadPackStatus(), refreshSavedCount()]);
   if (!packReady && !hasKey) loadPackUi();
   renderRecents();
