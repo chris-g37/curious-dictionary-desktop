@@ -5,7 +5,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("api", {
-  lookupWord: (word) => ipcRenderer.invoke("lookup-word", word),
+  lookupWord: (word, options) => ipcRenderer.invoke("lookup-word", word, options),
   hideBar: () => ipcRenderer.send("hide-bar"),
   resizeBar: (contentHeight) => ipcRenderer.send("resize-bar", contentHeight),
   onBarShown: (callback) =>

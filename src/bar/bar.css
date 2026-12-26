@@ -73,6 +73,40 @@ body {
   box-shadow: 0 10px 30px var(--shadow);
 }
 
+#nav-arrows {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-left: -6px;
+}
+
+#nav-arrows[hidden] {
+  display: none;
+}
+
+.nav-arrow {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--icon);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nav-arrow:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+
+.nav-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 #search-icon {
   flex: none;
   color: var(--icon);

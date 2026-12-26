@@ -8,6 +8,14 @@
   <body>
     <div id="app">
       <div id="pill">
+        <div id="nav-arrows" hidden>
+          <button id="go-back" class="nav-arrow" type="button" title="Back" aria-label="Back" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button id="go-forward" class="nav-arrow" type="button" title="Forward" aria-label="Forward" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+        </div>
         <svg id="search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
           <line x1="15.3" y1="15.3" x2="21" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -30,6 +38,7 @@
         </span>
       </div>
     </div>
+    <script src="../shared/trail.js"></script>
     <script src="bar.js"></script>
   </body>
 </html>

@@ -230,6 +230,25 @@ kbd {
   box-shadow: 0 0 0 1px var(--accent), var(--shadow);
 }
 
+#nav-arrows {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+
+#nav-arrows .icon-btn {
+  width: 30px;
+  height: 30px;
+  color: var(--mid);
+}
+
+#nav-arrows .icon-btn:disabled {
+  opacity: 0.3;
+  background: transparent;
+  cursor: default;
+}
+
 .search-icon {
   flex: none;
   color: var(--muted);

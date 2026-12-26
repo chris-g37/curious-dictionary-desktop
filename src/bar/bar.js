@@ -168,6 +168,8 @@ function wireActions(entry) {
     input.value = "";
     resultEl.innerHTML = "";
     shownWord = null;
+    trail.leave();
+    updateArrows();
     showHistory();
     input.focus();
   });
@@ -331,11 +333,53 @@ function renderLoading() {
   reportSize();
 }
 
+// ---- Back and forward -------------------------------------------------------
+// Buttons, Alt+Left / Alt+Right, and the back/forward buttons on a mouse.
+
+const trail = window.createTrail();
+const backBtn = document.getElementById("go-back");
+const forwardBtn = document.getElementById("go-forward");
+
+function updateArrows() {
+  const back = trail.peekBack();
+  const forward = trail.peekForward();
+  backBtn.disabled = !back;
+  forwardBtn.disabled = !forward;
+  backBtn.title = back ? `Back to “${back}” (Alt+Left)` : "Back";
+  forwardBtn.title = forward ? `Forward to “${forward}” (Alt+Right)` : "Forward";
+  document.getElementById("nav-arrows").hidden = !back && !forward;
+}
+
+function goTo(word) {
+  if (!word) return;
+  input.value = word;
+  runLookup({ revisit: true });
+}
+
+backBtn.addEventListener("click", () => goTo(trail.back()));
+forwardBtn.addEventListener("click", () => goTo(trail.forward()));
+
+document.addEventListener("keydown", (event) => {
+  if (!event.altKey || event.ctrlKey || event.shiftKey) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  goTo(event.key === "ArrowLeft" ? trail.back() : trail.forward());
+});
+
+document.addEventListener("mouseup", (event) => {
+  if (event.button === 3) goTo(trail.back());
+  else if (event.button === 4) goTo(trail.forward());
+});
+
 let lookupSeq = 0;
 
-async function runLookup() {
+// revisit: the word came from Back/Forward, so it is not a new step and does
+// not move to the top of the recent words.
+async function runLookup({ revisit = false } = {}) {
   const word = input.value.trim();
   if (!word) return;
+  if (!revisit) trail.visit(word);
+  updateArrows();
 
   historyEl.innerHTML = "";
   clearHint();
@@ -348,7 +392,7 @@ async function runLookup() {
 
   let response;
   try {
-    response = await window.api.lookupWord(word);
+    response = await window.api.lookupWord(word, { revisit });
   } catch (err) {
     response = { ok: false, problem: UNKNOWN_PROBLEM };
   }
@@ -431,6 +475,9 @@ input.addEventListener("input", () => {
   clearHint();
   if (input.value.trim() === "") {
     resultEl.innerHTML = "";
+    lookupSeq++; // drop any lookup still in flight
+    trail.leave();
+    updateArrows();
     showHistory();
   } else {
     hideHistory();
@@ -462,6 +509,8 @@ window.api.onBarShown((payload) => {
       hideHistory();
       runLookup();
     } else {
+      trail.leave();
+      updateArrows();
       showHistory();
       if (payload.hint) showHint(payload.hint);
     }

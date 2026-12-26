@@ -798,9 +798,52 @@ function openWord(word) {
   runLookup();
 }
 
-async function runLookup() {
+// ---- Back and forward -------------------------------------------------------
+// Buttons, Alt+Left / Alt+Right, and the back/forward buttons on a mouse.
+
+const trail = window.createTrail();
+const backBtn = document.getElementById("go-back");
+const forwardBtn = document.getElementById("go-forward");
+
+function updateArrows() {
+  const back = trail.peekBack();
+  const forward = trail.peekForward();
+  backBtn.disabled = !back;
+  forwardBtn.disabled = !forward;
+  backBtn.title = back ? `Back to “${back}” (Alt+Left)` : "Back";
+  forwardBtn.title = forward ? `Forward to “${forward}” (Alt+Right)` : "Forward";
+  document.getElementById("nav-arrows").hidden = !back && !forward;
+}
+
+function goTo(word) {
+  if (!word) return;
+  input.value = word;
+  runLookup({ revisit: true });
+}
+
+backBtn.addEventListener("click", () => goTo(trail.back()));
+forwardBtn.addEventListener("click", () => goTo(trail.forward()));
+
+document.addEventListener("keydown", (event) => {
+  if (!event.altKey || event.ctrlKey || event.shiftKey || view !== "lookup") return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  goTo(event.key === "ArrowLeft" ? trail.back() : trail.forward());
+});
+
+document.addEventListener("mouseup", (event) => {
+  if (view !== "lookup") return;
+  if (event.button === 3) goTo(trail.back());
+  else if (event.button === 4) goTo(trail.forward());
+});
+
+// revisit: the word came from Back/Forward, so it is not a new step and does
+// not move to the top of the recent words.
+async function runLookup({ revisit = false } = {}) {
   const word = input.value.trim();
   if (!word) return;
+  if (!revisit) trail.visit(word);
+  updateArrows();
   showLookupView();
   closeDropdown();
   updateInputUi();
@@ -813,7 +856,7 @@ async function runLookup() {
 
   let res;
   try {
-    res = await window.api.lookupWord(word);
+    res = await window.api.lookupWord(word, { revisit });
   } catch (err) {
     res = { ok: false, problem: UNKNOWN_PROBLEM };
   }
@@ -908,6 +951,8 @@ function clearSearch() {
   showLookupView();
   input.value = "";
   lookupSeq++; // drop any lookup still in flight
+  trail.leave();
+  updateArrows();
   closeDropdown();
   updateInputUi();
   renderRecents();

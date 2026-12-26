@@ -573,7 +573,7 @@ app.whenReady().then(() => {
     barWindow.setBounds({ ...nextBounds, x: bounds.x, y: bounds.y });
   });
 
-  ipcMain.handle("lookup-word", async (event, word) => {
+  ipcMain.handle("lookup-word", async (event, word, options) => {
     if (typeof word !== "string" || !word.trim() || word.length > 100) {
       return {
         ok: false,
@@ -587,7 +587,8 @@ app.whenReady().then(() => {
       };
     }
     const result = await resolver.resolve(word.trim());
-    if (result.ok && result.found) {
+    // Going back to a word is not a new lookup, so recents keep their order.
+    if (result.ok && result.found && !(options && options.revisit === true)) {
       saveHistoryEntry(result.entry);
       if (mainWindow) mainWindow.webContents.send("history-changed");
     }
